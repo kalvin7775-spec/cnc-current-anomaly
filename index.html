@@ -65,6 +65,16 @@ table.t th:last-child,table.t td:last-child{text-align:left}
 .why li{margin:2px 0}
 .mini .tag{font-size:11px;margin-top:2px;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
 .grp{margin:14px 0 6px;font-size:14px;font-weight:600}.grp span{font-weight:400;color:var(--sub);font-size:12px;margin-left:6px}
+.labbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f4f0fb;border:1px solid #ddd0f3;border-radius:10px;padding:8px 12px;margin:10px 0}
+.labbar button.b{padding:6px 12px;font-size:13px}
+.mini input.pick{width:15px;height:15px;vertical-align:-2px;margin:0 4px 0 0;cursor:pointer;accent-color:#7b4fc9}
+.mini.picked{border:2px solid #7b4fc9;background:#faf7ff}
+#lblModal{z-index:70}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;margin-top:8px}
+.tcard{display:block;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;background:#fbfdfe}
+.tcard:has(input:checked){border:2px solid #7b4fc9;background:#faf7ff}
+.tcard .th{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.tcard input[type=text],.tcard textarea,#lblNote{border:1px solid var(--line);border-radius:6px;padding:5px 6px;font-size:13px;font-family:inherit}
 </style>
 </head>
 <body>
@@ -79,6 +89,7 @@ table.t th:last-child,table.t td:last-child{text-align:left}
   <button data-t="t4">② 異常紀錄清單</button>
   <button data-t="t3">③ 單筆波形播放</button>
   <button data-t="t2">④ 刀具壽命與電流</button>
+  <button data-t="t6">⑤ 異常標註庫</button>
 </nav>
 <main>
 
@@ -100,25 +111,39 @@ table.t th:last-child,table.t td:last-child{text-align:left}
     <div class="sub" id="impMsg">尚未匯入檔案。</div>
     <div id="impSum" style="margin:10px 0"></div>
     <div id="impCheck"></div>
+    <div id="labBar"></div>
     <div id="impGal"></div>
     <div class="list" style="max-height:420px"><table class="t" id="impTbl"></table></div>
   </div>
   <div class="modal" id="impModal"><div class="modal-box" id="impDetail">
     <button class="modal-close" id="impClose">關閉 ✕</button>
     <h2 id="impTitle" style="font-size:17px;margin:4px 0 6px"></h2>
+    <div id="impLabel"></div>
     <div class="why" id="impWhy"></div>
     <div class="legend"><span><i style="background:#d1495b"></i>匯入的波形</span><span><i style="background:rgba(29,111,140,.9)"></i>正常中位數</span>
       <span><i class="box" style="background:rgba(43,140,174,.5)"></i>正常 ±3σ</span></div>
     <canvas id="impWave" height="360"></canvas>
     <table class="t" id="impStage" style="margin-top:10px"></table>
     <h3 style="font-size:15px;margin:18px 0 4px">圖形比對</h3>
-    <p class="note">以爬升起點對齊後，比較切削區（淡橘色範圍，約 2.2 秒）的平滑波形，和 16,891 筆既有資料逐一計算形狀差距（RMS，單位 A），
-      找出最像的已知異常，以及同刀具壽命附近最像的正常加工。形狀差距越小代表越像。</p>
+    <p class="note">以爬升起點對齊後，比較切削區（淡橘色範圍，約 2.2 秒）的平滑波形，逐一計算形狀差距（RMS，單位 A）：
+      已知異常＝內建的工廠異常紀錄（扣掉標為誤記的）＋你的異常標註庫；正常加工取同刀具壽命附近的內建資料。形狀差距越小代表越像。</p>
     <div class="legend"><span><i style="background:#d1495b"></i>這一筆</span><span><i style="background:#e8a33d"></i>最像的已知異常</span>
       <span><i style="background:#5b8fa8"></i>最像的正常加工（虛線）</span></div>
     <div id="shapeInfo" class="sub" style="font-size:13px;line-height:1.8"></div>
     <canvas id="shapeWave" height="300"></canvas>
     <div id="evMembers"></div>
+  </div></div>
+  <div class="modal" id="lblModal"><div class="modal-box">
+    <button class="modal-close" id="lblClose">取消 ✕</button>
+    <h2 id="lblTitle" style="font-size:17px;margin:4px 0 6px"></h2>
+    <div id="lblSel"></div>
+    <canvas id="lblSelCv" height="150"></canvas>
+    <h3 style="font-size:15px;margin:14px 0 2px">選擇異常類型</h3>
+    <p class="note">每張卡片把選取的波形（紅線）疊在該類型的已知異常（彩色細線）上，以爬升起點對齊；「平均形狀差距」越小越像，最像的已預先選好。
+      形狀都不像時，請新增一種異常類型。</p>
+    <div class="tgrid" id="lblTypes"></div>
+    <div class="ctl" style="margin-top:12px"><label>備註</label><input type="text" id="lblNote" style="flex:1;min-width:240px" placeholder="選填：例如 業師 12/09 確認、刀具崩牙">
+      <button class="b" id="lblSave">儲存標註</button></div>
   </div></div>
   <div class="card">
     <h2>模型怎麼來的：留一天驗證結果</h2>
@@ -200,6 +225,30 @@ table.t th:last-child,table.t td:last-child{text-align:left}
       「超出 ±3σ 的點」是這一段有多少比例的取樣點落在上圖藍色帶子外面，≥ 20% 標紅。</p>
     <table class="t" id="stageTbl"></table>
   </div>
+</section>
+
+<!-- ⑤ 異常標註庫 -->
+<section class="tab" id="t6">
+  <div class="card">
+    <h2>異常標註庫</h2>
+    <p class="note">在「① 匯入新資料判斷」勾選縮圖、按「標註為異常類型…」，就會把那幾筆波形存到這裡。之後每次匯入新資料，
+      「圖形比對」與縮圖上的「最像」都會一起比對這些標註，標註越多、比對的依據越多。<br>
+      標註存在<b>這台電腦、這個瀏覽器</b>裡（清除瀏覽器資料會一起刪掉），也不會跟著 HTML 檔走。請定期按「匯出標註庫」備份成 JSON 檔；
+      換電腦、換瀏覽器或給同事用時，再用「匯入標註庫」合併回來。</p>
+    <div class="ctl"><button class="b" id="libExp">匯出標註庫（JSON）</button>
+      <label class="b" style="background:#8aa4b1;color:#fff;border-radius:8px;padding:8px 14px;cursor:pointer">匯入標註庫（合併）<input type="file" id="libImp" accept=".json" style="display:none"></label>
+      <span class="sub" id="libMsg"></span></div>
+    <div class="sub" id="libSum" style="line-height:1.8"></div>
+  </div>
+  <div class="card"><h2>異常類型</h2>
+    <p class="note">內建兩種工廠紀錄類型不能刪除；自訂類型可以改名、加說明或刪除。「比對池筆數」是匯入新資料時會拿來比對的已知異常筆數。</p>
+    <table class="t" id="libTypes"></table></div>
+  <div class="card"><h2>已標註的波形</h2>
+    <div class="ctl"><label>類型</label><select id="libFlt"></select></div>
+    <div id="libGal"></div></div>
+  <div class="card"><h2>標為誤記的工廠紀錄</h2>
+    <p class="note">這些工廠異常紀錄已被你判斷為記錯，不再拿來比對；按「恢復」可以取消。</p>
+    <div id="libExcl"></div></div>
 </section>
 
 <!-- ② 刀具壽命 -->
@@ -657,7 +706,7 @@ function reasonText(r) {
 }
 function typeText(r) { return r.p2 >= 0.5 ? 'A 類（錯誤碼 15、16 型）' : 'B 類（錯誤碼 35.x、36 型）'; }
 async function importFiles(files) {
-  IMP = []; impSel = -1; closeImp();
+  IMP = []; impSel = -1; closeImp(); SEL.clear(); SCANNED = false;
   let skipped = 0, bad = 0;
   for (const f of files) {
     const lines = (await f.text()).split(/\r?\n/);
@@ -724,21 +773,19 @@ function renderImport() {
   $('impCheck').onclick = e => { const a = e.target.closest('a[data-k]'); if (a) { e.preventDefault(); impEv = -1; openImp(+a.dataset.k); } };
   const pill = o => '<span class="pill ' + (o.r.p2 >= 0.5 ? 'r' : 'a') + '">' + typeText(o.r) + '</span>';
   $('impGal').innerHTML = ''; $('impTbl').innerHTML = '';
+  $('labBar').innerHTML = labBarHTML(); bindLabBar();
+  const hasRec = o => !!LIB.recs[recKey(o)];
   if (show === 'flag') {
-    const groups = [['工廠有異常紀錄', flag.filter(o => o.labI != null)], ['工廠沒有紀錄（請確認）', flag.filter(o => o.labI == null)]];
-    let html = '';
-    for (const [name, arr] of groups) {
-      if (!arr.length) continue;
-      html += `<div class="grp">${name}<span>${arr.length} 筆</span></div><div class="gal">`;
-      for (const o of arr.slice().sort((a, b) => a.ts - b.ts))
-        html += `<div class="mini" data-k="${o.k}"><div class="h"><b>${o.date.slice(5)}</b><span>${o.cnc}｜PV ${o.pv}/${o.sv}</span></div>
-          <div class="tag">${o.labI != null ? '<span class="pill r">異常紀錄</span>' : ''}${pill(o)}<span class="sub">z ${o.r.zmax.toFixed(1)}</span></div>
-          <div class="s">${reasonText(o.r)}</div><canvas height="120"></canvas></div>`;
-      html += '</div>';
-    }
+    const fx = o => `${o.labI != null ? '<span class="pill r">工廠異常紀錄</span>' : ''}${pill(o)}<span class="sub">z ${o.r.zmax.toFixed(1)}</span>`;
+    const nx = o => `<span class="pill g">未警示</span><span class="sub">z ${o.r.zmax.toFixed(1)}</span>` + (o.scan ? `<span class="sub">像異常 ${o.scan.dA.toFixed(2)} A／像正常 ${o.scan.dN.toFixed(2)} A</span>` : '');
+    const notFlag = IMP.filter(o => !isFlag(o));
+    let html = groupHTML('工廠有異常紀錄', flag.filter(o => o.labI != null), fx) +
+      groupHTML('工廠沒有紀錄、已在標註庫', flag.filter(o => o.labI == null && hasRec(o)), fx) +
+      groupHTML('工廠沒有紀錄（請確認）', flag.filter(o => o.labI == null && !hasRec(o)), fx) +
+      groupHTML('沒有警示、但已在標註庫或有工廠紀錄', notFlag.filter(o => hasRec(o) || o.labI != null), nx) +
+      (SCANNED ? groupHTML('沒有警示、但形狀較像已知異常（掃描結果，請確認）', notFlag.filter(o => !hasRec(o) && o.labI == null && o.scan && o.scan.dA < o.scan.dN), nx) : '');
     $('impGal').innerHTML = html || (IMP.length ? '<div class="sub">沒有警示。</div>' : '');
-    $('impGal').querySelectorAll('.mini').forEach(d => { const o = IMP[+d.dataset.k]; drawWaveBox(d.querySelector('canvas'), o.x, o.r.B, o.pv, o.sv, 40, false);
-      d.onclick = () => { impEv = -1; openImp(o.k); }; });
+    bindMinis($('impGal'));
   } else if (show === 'event') {
     $('impTbl').innerHTML = '<tr><th>事件</th><th>設備</th><th>時間</th><th>筆數</th><th>含異常紀錄</th><th>PV 範圍</th><th>最強證據 z</th><th>類型</th><th>主要原因（最強的一筆）</th></tr>' +
       EV.map((e, n) => `<tr data-e="${n}"><td>#${n + 1}</td><td>${e.cnc}</td><td>${fmtT(e.start)}${e.m.length > 1 ? ' ～ ' + fmtT(e.end).slice(11) : ''}</td>
@@ -748,7 +795,7 @@ function renderImport() {
     const rows = (show === 'flag' ? flag : IMP.slice()).sort((a, b) => b.r.p1 - a.r.p1).slice(0, 2000);
     $('impTbl').innerHTML = '<tr><th>時間</th><th>設備</th><th>PV / SV</th><th>異常分數（正常的百分位）</th><th>最強證據 z</th><th>判斷</th><th>A 類機率</th><th>主要原因</th></tr>' +
       rows.map(o => { const f = isFlag(o);
-        return `<tr data-k="${o.k}"><td>${o.date}${o.labI != null ? ' <span class="pill r">異常紀錄</span>' : ''}</td><td>${o.cnc}</td><td>${o.pv} / ${o.sv}</td>
+        return `<tr data-k="${o.k}"><td>${o.date}${o.labI != null ? ' <span class="pill r">異常紀錄</span>' : ''}${LIB.recs[recKey(o)] ? ' ' + typePill(LIB.recs[recKey(o)].type) : ''}</td><td>${o.cnc}</td><td>${o.pv} / ${o.sv}</td>
         <td>${(o.r.pct * 100).toFixed(2)}%</td><td class="${o.r.zmax >= MD.gate ? 'hi' : ''}">${o.r.zmax.toFixed(1)}</td><td>${f ? pill(o) : '正常'}</td>
         <td>${f ? o.r.p2.toFixed(3) : '—'}</td><td>${f ? reasonText(o.r) : ''}</td></tr>`; }).join('');
   }
@@ -775,17 +822,17 @@ function refShapes() {
 }
 function binOf(pv) { let b = 0; while (b + 1 < MD.edges.length && pv >= MD.edges[b + 1]) b++; return b; }
 function shapeMatch(o) {
-  const R = refShapes(), me = shapeVec(o.x, o.r.B), bin = binOf(o.pv);
-  let bestA = null, bestN = null;
+  const R = refShapes(), me = shapeOf(o), bin = binOf(o.pv);
+  let bestN = null;
   for (let i = 0; i < N; i++) {
+    if (M.lab[i] === 1) continue;
     if (M.t[i] === o.ts && M.cnc[M.c[i]] === o.cnc) continue;        // 匯入的是原始資料時，跳過它自己
-    const isA = M.lab[i] === 1;
-    if (!isA && Math.abs(binOf(M.pv[i]) - bin) > 1) continue;
-    const v = R[i].v; let d = 0; for (let j = 0; j < SWL; j++) { const t = v[j] - me.v[j]; d += t * t; }
-    d = Math.sqrt(d / SWL);
-    if (isA) { if (!bestA || d < bestA.d) bestA = {i, d}; } else if (!bestN || d < bestN.d) bestN = {i, d};
+    if (Math.abs(binOf(M.pv[i]) - bin) > 1) continue;
+    const d = vdist(R[i].v, me.v);
+    if (!bestN || d < bestN.d) bestN = {i, d};
   }
-  return {me, bestA, bestN};
+  const {best, per} = nearestAnom(me, o.ts, o.cnc);                 // 已知異常＝工廠紀錄＋異常標註庫
+  return {me, bestA: best, bestN, per};
 }
 function drawShape(cv, o, sm) {
   const {ctx, w, h} = setupCanvas(cv), x = o.x, ymax = 40;
@@ -796,7 +843,7 @@ function drawShape(cv, o, sm) {
     arr.forEach((v, j) => { const xx = X(j + shift); j ? ctx.lineTo(xx, Y(v)) : ctx.moveTo(xx, Y(v)); }); ctx.stroke(); ctx.setLineDash([]); };
   ctx.fillStyle = 'rgba(232,163,61,0.08)'; ctx.fillRect(X(sm.me.rise + SW0), box.y0, X(sm.me.rise + SW0 + SWL) - X(sm.me.rise + SW0), box.y1 - box.y0);
   if (sm.bestN) { const i = sm.bestN.i; line(Array.from(wave(i)), sm.me.rise - refShapes()[i].rise, '#5b8fa8', 1.4, [5, 3]); }
-  if (sm.bestA) { const i = sm.bestA.i; line(Array.from(wave(i)), sm.me.rise - refShapes()[i].rise, '#e8a33d', 1.6); }
+  if (sm.bestA) { const p = sm.bestA.p; line(Array.from(poolWave(p)), sm.me.rise - p.rise, '#e8a33d', 1.6); }
   line(Array.from(x), 0, '#d1495b', 1.4);
 }
 function openImp(k) { impSel = k; $('impModal').classList.add('on'); drawImport(); $('impDetail').scrollTop = 0; }
@@ -827,6 +874,7 @@ function whyText(o) {
 function drawImport() {
   const o = IMP[impSel], r = o.r, thr = IMP_THR;
   const flagged = r.pct >= thr && r.zmax >= MD.gate;
+  $('impLabel').innerHTML = impLabelHTML(o); bindImpLabel(o);
   $('impWhy').innerHTML = whyText(o);
   $('impTitle').textContent = `${o.date}｜${o.cnc}｜PV ${o.pv}/${o.sv}｜異常分數 ${(r.pct * 100).toFixed(2)}%｜` + (flagged ? typeText(r) : '判斷為正常');
   drawWaveBox($('impWave'), o.x, r.B, o.pv, o.sv, 40, true);
@@ -839,8 +887,10 @@ function drawImport() {
   const sm = shapeMatch(o), A = sm.bestA, Nn = sm.bestN;
   const verdict = A && Nn ? (A.d < Nn.d ? `<span class="pill r">形狀較像已知異常</span>` : `<span class="pill g">形狀較像正常加工</span>`) : '';
   $('shapeInfo').innerHTML = `${verdict}<div style="margin-top:6px">` +
-    (A ? `最像的已知異常：<b>${fmtT(M.t[A.i])}</b> ${M.cnc[M.c[A.i]]}，PV ${M.pv[A.i]}，${M.err[A.i]}；形狀差距 <b>${A.d.toFixed(2)} A</b>` : '') + '<br>' +
+    (A ? `最像的已知異常：${typePill(A.p.type)} <b>${poolLabel(A.p)}</b>；形狀差距 <b>${A.d.toFixed(2)} A</b>` : '') + '<br>' +
     (Nn ? `最像的正常加工（同刀具壽命附近）：${fmtT(M.t[Nn.i])} ${M.cnc[M.c[Nn.i]]}，PV ${M.pv[Nn.i]}；形狀差距 <b>${Nn.d.toFixed(2)} A</b>` : '') + '</div>';
+  const perT = Object.entries(sm.per).sort((a, b) => a[1].d - b[1].d);
+  if (perT.length > 1) $('shapeInfo').innerHTML += '<div>各類型最像的一筆：' + perT.map(([t, v]) => `${typePill(t)} ${v.d.toFixed(2)} A`).join('　') + '</div>';
   drawShape($('shapeWave'), o, sm);
   // 同一事件的其他加工
   const ev = impEv >= 0 ? EV[impEv] : EV.find(e => e.m.includes(o));
@@ -849,12 +899,321 @@ function drawImport() {
     <td>${m.date}</td><td>${m.pv}</td><td>${m.r.zmax.toFixed(1)}</td><td>${reasonText(m.r)}</td></tr>`).join('')}</table>` : '';
   $('evMembers').onclick = e => { const tr = e.target.closest('tr[data-k]'); if (tr) { impSel = +tr.dataset.k; drawImport(); $('impDetail').scrollTop = 0; } };
 }
+// ---------- 異常標註庫：挑選波形 → 記錄為異常類型 → 存在瀏覽器（IndexedDB），下次匯入時一起比對 ----------
+const LIB_DB = 'productA_anomaly_library';
+let LIB = {ver: 1, types: [], recs: {}, excl: {}, saved: 0}, LIB_STORE = '—';
+const FACT_TYPES = [
+  {id: 'F-A', name: '工廠紀錄 A 類（錯誤碼 15、16）', color: '#d1495b', builtin: true, desc: '內建 6 天資料中，錯誤碼 15、16 的異常紀錄（多為空切）'},
+  {id: 'F-B', name: '工廠紀錄 B 類（錯誤碼 35.x、36、12.1）', color: '#e8a33d', builtin: true, desc: '內建 6 天資料中，錯誤碼 35.x、36、12.1 的異常紀錄（多為電流偏高）'}];
+const TYPE_COLORS = ['#7b4fc9', '#2a9d8f', '#c2185b', '#5d7f2b', '#1565c0', '#8d6e63', '#ef6c00', '#00838f'];
+const factType = i => /錯誤碼 1[56](\D|$)/.test(M.err[i]) ? 'F-A' : 'F-B';
+const factKey = i => M.t[i] + '|' + M.cnc[M.c[i]];
+const recKey = o => `${o.date}|${o.cnc}|${o.pv}`;
+const allTypes = () => FACT_TYPES.concat(LIB.types);
+const typeOf = id => allTypes().find(t => t.id === id) || {id, name: '（已刪除的類型）', color: '#999'};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const typePill = id => { const t = typeOf(id); return `<span class="pill" style="background:${t.color}1f;color:${t.color};border:1px solid ${t.color}55">${esc(t.name)}</span>`; };
+
+function idbOpen() {
+  return new Promise((res, rej) => { const q = indexedDB.open(LIB_DB, 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+function libToJSON() {
+  return {app: '產品 A 異常標註庫', ver: 1, exported: new Date().toISOString(), types: LIB.types, excl: LIB.excl,
+    recs: Object.values(LIB.recs).map(r => Object.assign({}, r, {x: Array.from(r.x)}))};
+}
+function libFromJSON(j) {
+  const recs = {}; for (const r of j.recs || []) recs[r.key] = Object.assign({}, r, {x: Int16Array.from(r.x)});
+  return {ver: 1, types: j.types || [], recs, excl: j.excl || {}, saved: j.saved || 0};
+}
+async function libLoad() {
+  try {
+    const db = await idbOpen();
+    const v = await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get('lib'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    if (v) LIB = v; LIB_STORE = 'IndexedDB';
+  } catch (e) {
+    try { const s = localStorage.getItem(LIB_DB); if (s) LIB = libFromJSON(JSON.parse(s)); LIB_STORE = 'localStorage'; }
+    catch (e2) { LIB_STORE = '無法儲存'; }
+  }
+  LIB.types ||= []; LIB.recs ||= {}; LIB.excl ||= {};
+  POOL = null;
+}
+async function libSave() {
+  LIB.saved = Date.now(); POOL = null;
+  try {
+    if (LIB_STORE === 'IndexedDB') {
+      const db = await idbOpen();
+      await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(LIB, 'lib'); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    } else if (LIB_STORE === 'localStorage') localStorage.setItem(LIB_DB, JSON.stringify(libToJSON()));
+    else throw new Error('這個瀏覽器不允許本機儲存');
+    libMsg(`已儲存（${nowLocal()}）`);
+  } catch (e) { libMsg('儲存失敗：' + e.message + '。請立刻用「匯出標註庫」備份成檔案。', true); }
+}
+function nowLocal(ms) { const d = new Date(ms || Date.now()); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function libMsg(t, bad) { for (const id of ['labMsg', 'libMsg']) { const el = $(id); if (el) { el.textContent = t; el.style.color = bad ? '#b3261e' : ''; } } }
+
+// 已知異常的比對池：工廠紀錄（排除標為誤記、或被重新標註的）＋ 標註庫
+const RX = new WeakMap();
+const recX = r => { if (!RX.has(r)) RX.set(r, Float32Array.from(r.x, v => v / 10)); return RX.get(r); };
+let POOL = null;
+function anomPool() {
+  if (POOL) return POOL;
+  const R = refShapes(), relabeled = new Set(Object.values(LIB.recs).map(r => r.ts + '|' + r.cnc)), P = [];
+  for (let i = 0; i < N; i++) if (M.lab[i]) {
+    const k = factKey(i); if (LIB.excl[k] || relabeled.has(k)) continue;
+    P.push({src: 'F', i, type: factType(i), ts: M.t[i], cnc: M.cnc[M.c[i]], v: R[i].v, rise: R[i].rise});
+  }
+  for (const r of Object.values(LIB.recs)) { const s = shapeVec(recX(r), r.B); P.push({src: 'U', rec: r, type: r.type, ts: r.ts, cnc: r.cnc, v: s.v, rise: s.rise}); }
+  return (POOL = P);
+}
+const poolWave = p => p.src === 'F' ? wave(p.i) : recX(p.rec);
+function poolLabel(p) {
+  return p.src === 'F' ? `${fmtT(p.ts)} ${p.cnc}，PV ${M.pv[p.i]}，${M.err[p.i]}`
+    : `${p.rec.date} ${p.cnc}，PV ${p.rec.pv}（標註庫${p.rec.note ? '：' + esc(p.rec.note) : ''}）`;
+}
+function vdist(a, b) { let d = 0; for (let j = 0; j < SWL; j++) { const t = a[j] - b[j]; d += t * t; } return Math.sqrt(d / SWL); }
+function nearestAnom(me, ts, cnc) {          // 回傳整體最像，以及每個類型最像的一筆
+  let best = null; const per = {};
+  for (const p of anomPool()) {
+    if (p.ts === ts && p.cnc === cnc) continue;                       // 跳過自己
+    const d = vdist(p.v, me.v);
+    if (!best || d < best.d) best = {p, d};
+    if (!per[p.type] || d < per[p.type].d) per[p.type] = {p, d};
+  }
+  return {best, per};
+}
+function shapeOf(o) { return o.shp || (o.shp = shapeVec(o.x, o.r.B)); }
+
+// ---- 選取與工具列 ----
+const SEL = new Set();
+function labBarHTML() {
+  if (!IMP.length) return '';
+  return `<div class="labbar"><b>異常標註</b><span>已選 <b id="selN">${SEL.size}</b> 筆</span>
+    <button class="b" id="bLabel">標註為異常類型…</button>
+    <button class="b stop" id="bUnlabel">移除選取的異常紀錄</button>
+    <button class="b stop" id="bClrSel">清除選取</button>
+    <button class="b stop" id="bScan">用異常資料庫掃描未警示的加工</button>
+    <span class="sub" id="labMsg">標註庫：${Object.keys(LIB.recs).length} 筆、自訂類型 ${LIB.types.length} 種（${LIB_STORE}）</span></div>`;
+}
+function bindLabBar() {
+  if (!$('bLabel')) return;
+  $('bLabel').onclick = () => { if (!SEL.size) return alert('請先勾選要標註的波形（縮圖左上角的方框）。'); openLabel([...SEL]); };
+  $('bUnlabel').onclick = () => removeLabels([...SEL]);
+  $('bClrSel').onclick = () => { SEL.clear(); renderImport(); };
+  $('bScan').onclick = scanAll;
+}
+function updSel() { if ($('selN')) $('selN').textContent = SEL.size; }
+
+async function removeLabels(ks) {
+  if (!ks.length) return alert('請先勾選要移除的波形。');
+  const user = ks.filter(k => LIB.recs[recKey(IMP[k])]), fact = ks.filter(k => IMP[k].labI != null && !LIB.excl[factKey(IMP[k].labI)]);
+  if (!user.length && !fact.length) return alert('選取的波形沒有可移除的異常紀錄（標註庫或工廠紀錄）。');
+  const msg = [];
+  if (user.length) msg.push(`從標註庫移除 ${user.length} 筆`);
+  if (fact.length) msg.push(`把 ${fact.length} 筆工廠異常紀錄標為「誤記」（之後不再拿來比對，可在「⑤ 異常標註庫」恢復）`);
+  if (!confirm(msg.join('\n') + '\n\n確定嗎？')) return;
+  for (const k of user) delete LIB.recs[recKey(IMP[k])];
+  for (const k of fact) LIB.excl[factKey(IMP[k].labI)] = {at: new Date().toISOString(), err: M.err[IMP[k].labI]};
+  SEL.clear(); IMP.forEach(o => delete o.sug);
+  await libSave(); renderImport(); if (impSel >= 0 && $('impModal').classList.contains('on')) drawImport();
+}
+
+// ---- 標註對話框：和各類型的已知異常比對形狀，選既有類型或新增 ----
+let LBL = [];
+function drawOverlay(cv, sel, members) {     // 以爬升起點對齊後疊圖
+  const {ctx, w, h} = setupCanvas(cv), ymax = 40, A0 = 140, span = 760;
+  const box = {x0: 24, y0: 4, x1: w - 4, y1: h - 14};
+  const X = j => box.x0 + j / span * (box.x1 - box.x0), Y = v => box.y1 - Math.max(0, Math.min(ymax, v)) / ymax * (box.y1 - box.y0);
+  ctx.strokeStyle = '#e3edf2'; ctx.fillStyle = '#8aa4b1'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+  for (const v of [0, 10, 20, 30, 40]) { const y = Y(v); ctx.beginPath(); ctx.moveTo(box.x0, y); ctx.lineTo(box.x1, y); ctx.stroke(); ctx.fillText(v, box.x0 - 3, y + 3); }
+  const line = (x, rise, color, wd) => { ctx.strokeStyle = color; ctx.lineWidth = wd; ctx.beginPath(); let started = false;
+    for (let j = 0; j < x.length; j++) { const q = j - rise + A0; if (q < 0 || q > span) continue; started ? ctx.lineTo(X(q), Y(x[j])) : ctx.moveTo(X(q), Y(x[j])); started = true; } ctx.stroke(); };
+  for (const m of members) line(m.x, m.rise, m.color || 'rgba(232,163,61,0.35)', 1);
+  for (const s of sel) line(s.x, s.rise, 'rgba(209,73,91,0.85)', 1.3);
+  ctx.strokeStyle = '#9fb6c2'; ctx.strokeRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+}
+function openLabel(ks) {
+  LBL = ks; const objs = ks.map(k => IMP[k]), sel = objs.map(o => ({x: o.x, rise: shapeOf(o).rise}));
+  const P = anomPool(), cand = allTypes().map(t => {
+    const mem = P.filter(p => p.type === t.id);
+    let tot = 0, n = 0;
+    for (const o of objs) { let b = Infinity; for (const p of mem) if (!(p.ts === o.ts && p.cnc === o.cnc)) b = Math.min(b, vdist(p.v, shapeOf(o).v)); if (b < Infinity) { tot += b; n++; } }
+    return {t, mem, d: n ? tot / n : Infinity};
+  }).sort((a, b) => a.d - b.d);
+  const cur = [...new Set(objs.map(o => LIB.recs[recKey(o)]?.type).filter(Boolean))];
+  $('lblTitle').textContent = `標註 ${objs.length} 筆波形為異常類型`;
+  $('lblSel').innerHTML = `<div class="sub" style="margin-bottom:4px">選取的波形（紅線，以爬升起點對齊）：` +
+    objs.slice(0, 6).map(o => `${o.date.slice(5)} ${o.cnc} PV ${o.pv}`).join('、') + (objs.length > 6 ? ` 等 ${objs.length} 筆` : '') +
+    (cur.length ? `<br>目前已標註為：${cur.map(typePill).join(' ')}（儲存後會改成新的選擇）` : '') + '</div>';
+  $('lblModal').classList.add('on');          // 先顯示，canvas 才量得到寬度
+  drawOverlay($('lblSelCv'), sel, []);
+  const best = cand.find(c => c.d < Infinity);
+  $('lblTypes').innerHTML = cand.map(c => `<label class="tcard"><div class="th"><input type="radio" name="lblType" value="${c.t.id}" ${best && c === best ? 'checked' : ''}>
+      ${typePill(c.t.id)}${c === best ? ' <span class="pill r">形狀最像</span>' : ''}</div>
+      <div class="sub">${c.mem.length} 筆已知異常｜${c.d < Infinity ? '平均形狀差距 <b>' + c.d.toFixed(2) + ' A</b>' : '尚無波形可比對'}${c.t.desc ? '<br>' + esc(c.t.desc) : ''}</div>
+      <canvas height="110" data-t="${c.t.id}"></canvas></label>`).join('') +
+    `<label class="tcard new"><div class="th"><input type="radio" name="lblType" value="__new" ${best ? '' : 'checked'}> <b>＋ 新增異常類型</b></div>
+      <input type="text" id="lblNewName" placeholder="類型名稱，例如：攻牙中段電流抖動" style="width:100%;margin:4px 0">
+      <textarea id="lblNewDesc" rows="2" placeholder="說明（選填）：現象、可能原因、確認人" style="width:100%"></textarea></label>`;
+  $('lblTypes').querySelectorAll('canvas').forEach(cv => {
+    const c = cand.find(c => c.t.id === cv.dataset.t), col = c.t.color;
+    const mem = c.mem.slice(0, 40).map(p => ({x: poolWave(p), rise: p.rise, color: col + '55'}));
+    drawOverlay(cv, sel, mem);
+  });
+  $('lblNewName').onfocus = () => { document.querySelector('input[name=lblType][value=__new]').checked = true; };
+  $('lblNote').value = '';
+}
+async function saveLabel() {
+  const pick = document.querySelector('input[name=lblType]:checked'); if (!pick) return alert('請選擇一個異常類型，或新增一個。');
+  let type = pick.value;
+  if (type === '__new') {
+    const name = $('lblNewName').value.trim(); if (!name) return alert('請輸入新類型的名稱。');
+    if (allTypes().some(t => t.name === name)) return alert('已經有同名的類型，請直接選它或換個名稱。');
+    type = 'U' + Date.now().toString(36);
+    LIB.types.push({id: type, name, desc: $('lblNewDesc').value.trim(), color: TYPE_COLORS[LIB.types.length % TYPE_COLORS.length], created: new Date().toISOString()});
+  }
+  const note = $('lblNote').value.trim(), now = new Date().toISOString();
+  for (const k of LBL) {
+    const o = IMP[k], key = recKey(o);
+    LIB.recs[key] = {key, type, date: o.date, ts: o.ts, cnc: o.cnc, pv: o.pv, sv: o.sv, file: o.file, line: o.line,
+      x: Int16Array.from(o.x, v => Math.round(v * 10)), B: Array.from(o.r.B), note, added: now,
+      score: +(o.r.pct * 100).toFixed(2), zmax: +o.r.zmax.toFixed(1), reason: reasonText(o.r), factory: o.labI != null ? M.err[o.labI] : ''};
+  }
+  $('lblModal').classList.remove('on'); SEL.clear(); IMP.forEach(o => delete o.sug);
+  await libSave(); renderImport(); if ($('impModal').classList.contains('on')) drawImport();
+}
+
+// ---- 掃描：未警示、但形狀比同刀具階段的正常加工更像已知異常 ----
+let SCANNED = false;
+async function scanAll() {
+  if (!IMP.length) return;
+  const isFlag = o => o.r.pct >= IMP_THR && o.r.zmax >= MD.gate, R = refShapes();
+  const byBin = {};
+  for (let i = 0; i < N; i++) if (!M.lab[i]) (byBin[binOf(M.pv[i])] ||= []).push(i);
+  for (const b in byBin) { const a = byBin[b]; if (a.length > 400) { const s = a.length / 400; byBin[b] = Array.from({length: 400}, (_, j) => a[Math.floor(j * s)]); } }
+  const todo = IMP.filter(o => !isFlag(o)); let n = 0;
+  for (const o of todo) {
+    const me = shapeOf(o), bin = binOf(o.pv), {best} = nearestAnom(me, o.ts, o.cnc);
+    let dN = Infinity;
+    for (const b of [bin - 1, bin, bin + 1]) for (const i of byBin[b] || []) { if (M.t[i] === o.ts && M.cnc[M.c[i]] === o.cnc) continue; const d = vdist(R[i].v, me.v); if (d < dN) dN = d; }
+    o.scan = {dA: best ? best.d : Infinity, p: best && best.p, dN};
+    if (++n % 40 === 0) { libMsg(`掃描中… ${n} / ${todo.length}`); await new Promise(r => setTimeout(r, 0)); }
+  }
+  SCANNED = true;
+  const hit = todo.filter(o => o.scan.dA < o.scan.dN).length;
+  renderImport(); libMsg(`掃描完成：${todo.length} 筆未警示的加工中，有 ${hit} 筆形狀較像已知異常（列在下方）。`);
+}
+
+// ---- 縮圖上的標註狀態與建議 ----
+function labTag(o) {
+  const r = LIB.recs[recKey(o)];
+  let s = r ? `標註：${typePill(r.type)}` : '';
+  if (o.labI != null && LIB.excl[factKey(o.labI)]) s += '<span class="pill" style="background:#eee;color:#666;text-decoration:line-through">工廠紀錄（已標為誤記）</span>';
+  if (!r) {
+    if (!o.sug) { const {best} = nearestAnom(shapeOf(o), o.ts, o.cnc); o.sug = best; }
+    if (o.sug) s += `<span class="sub">最像：${esc(typeOf(o.sug.p.type).name.replace(/（.*）/, ''))} ${o.sug.d.toFixed(2)} A</span>`;
+  }
+  return s;
+}
+function miniHTML(o, extra) {
+  return `<div class="mini${SEL.has(o.k) ? ' picked' : ''}" data-k="${o.k}"><div class="h"><b><input type="checkbox" class="pick" data-k="${o.k}" ${SEL.has(o.k) ? 'checked' : ''}> ${o.date.slice(5)}</b><span>${o.cnc}｜PV ${o.pv}/${o.sv}</span></div>
+    <div class="tag">${extra || ''}</div><div class="tag">${labTag(o)}</div>
+    <div class="s">${reasonText(o.r)}</div><canvas height="120"></canvas></div>`;
+}
+function bindMinis(root) {
+  root.querySelectorAll('.mini').forEach(d => { const o = IMP[+d.dataset.k];
+    drawWaveBox(d.querySelector('canvas'), o.x, o.r.B, o.pv, o.sv, 40, false);
+    d.onclick = e => { if (e.target.classList.contains('pick')) return; impEv = -1; openImp(o.k); }; });
+  root.querySelectorAll('input.pick').forEach(cb => cb.onclick = e => { e.stopPropagation(); const k = +cb.dataset.k;
+    cb.checked ? SEL.add(k) : SEL.delete(k); cb.closest('.mini').classList.toggle('picked', cb.checked); updSel(); });
+  root.querySelectorAll('a.selall').forEach(a => a.onclick = e => { e.preventDefault();
+    const ks = a.dataset.ks.split(',').map(Number), on = !ks.every(k => SEL.has(k)); ks.forEach(k => on ? SEL.add(k) : SEL.delete(k)); renderImport(); });
+}
+function groupHTML(name, arr, extra) {
+  if (!arr.length) return '';
+  return `<div class="grp">${name}<span>${arr.length} 筆</span> <a href="#" class="selall" data-ks="${arr.map(o => o.k).join(',')}" style="font-size:12px;font-weight:400">全選／取消</a></div><div class="gal">` +
+    arr.slice().sort((a, b) => a.ts - b.ts).map(o => miniHTML(o, extra(o))).join('') + '</div>';
+}
+
+// ---- 放大視窗中的標註面板 ----
+function impLabelHTML(o) {
+  const r = LIB.recs[recKey(o)], ex = o.labI != null && LIB.excl[factKey(o.labI)];
+  return `<div class="labbar" style="margin:0 0 10px"><b>異常標註</b>
+    ${r ? `<span>已標註：${typePill(r.type)}${r.note ? '　備註：' + esc(r.note) : ''}<span class="sub">（${nowLocal(Date.parse(r.added)).slice(0, 10)} 標註）</span></span>` : '<span class="sub">標註庫中沒有這筆</span>'}
+    ${o.labI != null ? `<span>工廠紀錄：<span class="pill r" ${ex ? 'style="text-decoration:line-through"' : ''}>${M.err[o.labI]}</span>${ex ? '（已標為誤記）' : ''}</span>` : ''}
+    <button class="b" id="bLblOne">${r ? '改標為其他類型…' : '標註此筆為異常…'}</button>
+    ${r || (o.labI != null && !ex) ? '<button class="b stop" id="bUnOne">移除這筆的異常紀錄</button>' : ''}
+    ${ex ? '<button class="b stop" id="bRestore">恢復工廠紀錄</button>' : ''}</div>`;
+}
+function bindImpLabel(o) {
+  $('bLblOne').onclick = () => openLabel([o.k]);
+  if ($('bUnOne')) $('bUnOne').onclick = () => removeLabels([o.k]);
+  if ($('bRestore')) $('bRestore').onclick = async () => { delete LIB.excl[factKey(o.labI)]; IMP.forEach(q => delete q.sug); await libSave(); renderImport(); drawImport(); };
+}
+
+// ---- ⑤ 異常標註庫分頁 ----
+function renderLib() {
+  const recs = Object.values(LIB.recs), P = anomPool();
+  const cnt = id => P.filter(p => p.type === id).length;
+  const exN = Object.keys(LIB.excl).length;
+  $('libSum').innerHTML = `儲存位置：<b>${LIB_STORE}</b>（這台電腦、這個瀏覽器）｜自訂類型 <b>${LIB.types.length}</b> 種｜標註 <b>${recs.length}</b> 筆｜工廠紀錄標為誤記 <b>${exN}</b> 筆｜比對池共 <b>${P.length}</b> 筆已知異常` +
+    (LIB.saved ? `｜最後儲存 ${nowLocal(LIB.saved)}` : '');
+  $('libTypes').innerHTML = '<tr><th>類型</th><th>來源</th><th>比對池筆數</th><th>說明</th><th>操作</th></tr>' + allTypes().map(t => `<tr>
+    <td>${typePill(t.id)}</td><td>${t.builtin ? '內建工廠紀錄' : '自訂'}</td><td>${cnt(t.id)}</td><td style="text-align:left">${esc(t.desc || '')}</td>
+    <td>${t.builtin ? '—' : `<a href="#" data-ren="${t.id}">改名／說明</a>　<a href="#" data-del="${t.id}" style="color:#b3261e">刪除</a>`}</td></tr>`).join('');
+  $('libTypes').onclick = async e => {
+    const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+    if (a.dataset.ren) { const t = LIB.types.find(t => t.id === a.dataset.ren); const nm = prompt('類型名稱', t.name); if (nm == null || !nm.trim()) return;
+      const ds = prompt('說明（可留空）', t.desc || ''); t.name = nm.trim(); if (ds != null) t.desc = ds.trim(); }
+    if (a.dataset.del) { const id = a.dataset.del, n = recs.filter(r => r.type === id).length;
+      if (!confirm(`刪除類型「${typeOf(id).name}」` + (n ? `，以及它底下的 ${n} 筆標註` : '') + '？')) return;
+      LIB.types = LIB.types.filter(t => t.id !== id); for (const r of recs) if (r.type === id) delete LIB.recs[r.key]; }
+    await libSave(); renderLib();
+  };
+  const f = $('libFlt'), cur = f.value;
+  f.innerHTML = '<option value="">全部類型</option>' + allTypes().filter(t => !t.builtin).concat(FACT_TYPES).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  f.value = cur;
+  const show = recs.filter(r => !f.value || r.type === f.value).sort((a, b) => a.ts - b.ts);
+  $('libGal').innerHTML = show.length ? '<div class="gal">' + show.map(r => `<div class="mini" data-key="${esc(r.key)}" style="cursor:default">
+      <div class="h"><b>${r.date.slice(0, 16)}</b><span>${r.cnc}｜PV ${r.pv}/${r.sv}</span></div>
+      <div class="tag">${typePill(r.type)}${r.factory ? '<span class="pill r">' + esc(r.factory) + '</span>' : ''}</div>
+      <div class="s">${esc(r.reason || '')}${r.note ? '｜' + esc(r.note) : ''}</div><canvas height="110"></canvas>
+      <div style="text-align:right"><a href="#" class="rm" style="font-size:12px;color:#b3261e">移除這筆</a></div></div>`).join('') + '</div>'
+    : '<div class="sub">標註庫目前沒有資料。到「① 匯入新資料判斷」匯入 TXT 後，勾選縮圖再按「標註為異常類型…」。</div>';
+  $('libGal').querySelectorAll('.mini').forEach(d => { const r = LIB.recs[d.dataset.key];
+    drawWaveBox(d.querySelector('canvas'), recX(r), r.B, r.pv, r.sv, 40, false);
+    d.querySelector('.rm').onclick = async e => { e.preventDefault(); if (!confirm(`從標註庫移除 ${r.date} ${r.cnc} PV ${r.pv}？`)) return;
+      delete LIB.recs[r.key]; IMP.forEach(o => delete o.sug); await libSave(); renderLib(); }; });
+  const ex = Object.entries(LIB.excl);
+  $('libExcl').innerHTML = ex.length ? '<table class="t"><tr><th>工廠紀錄</th><th>錯誤碼</th><th>標為誤記的時間</th><th>操作</th></tr>' + ex.map(([k, v]) => { const [ts, cnc] = k.split('|');
+      return `<tr><td>${fmtT(+ts)} ${cnc}</td><td>${esc(v.err || '')}</td><td>${v.at ? nowLocal(Date.parse(v.at)) : ''}</td><td><a href="#" data-k="${esc(k)}">恢復</a></td></tr>`; }).join('') + '</table>'
+    : '<div class="sub">沒有被標為誤記的工廠紀錄。</div>';
+  $('libExcl').onclick = async e => { const a = e.target.closest('a[data-k]'); if (!a) return; e.preventDefault(); delete LIB.excl[a.dataset.k]; await libSave(); renderLib(); };
+}
+function exportLib() {
+  const blob = new Blob([JSON.stringify(libToJSON())], {type: 'application/json'}), a = document.createElement('a');
+  const d = new Date(), stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  a.href = URL.createObjectURL(blob); a.download = `產品 A_異常標註庫_${stamp}.json`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function importLib(file) {
+  let j; try { j = JSON.parse(await file.text()); } catch (e) { return alert('無法讀取：不是有效的 JSON 檔。'); }
+  if (!j || !Array.isArray(j.recs)) return alert('這個檔案不是異常標註庫的匯出檔。');
+  const inc = libFromJSON(j); let nt = 0, nr = 0;
+  for (const t of inc.types) if (!LIB.types.some(x => x.id === t.id)) { LIB.types.push(t); nt++; }
+  for (const k in inc.recs) { if (!LIB.recs[k]) nr++; LIB.recs[k] = inc.recs[k]; }
+  Object.assign(LIB.excl, inc.excl);
+  IMP.forEach(o => delete o.sug); await libSave(); renderLib(); if (IMP.length) renderImport();
+  alert(`已合併：新增 ${nt} 種類型、${nr} 筆標註（同一筆加工以匯入檔為準）。`);
+}
+
 // ---------- 啟動 ----------
 const drawn = {};
 function drawTab(t) {
   if (t === 't2') { drawWear(); drawScatter(); }
   if (t === 't3') show();
   if (t === 't4') drawGallery();
+  if (t === 't6') renderLib();
 
   drawn[t] = true;
 }
@@ -878,7 +1237,7 @@ async function init() {
   $('impFile').onchange = e => { if (e.target.files.length) importFiles([...e.target.files]); };
   $('impShow').onchange = renderImport;
   $('impClose').onclick = closeImp; $('impModal').onclick = e => { if (e.target.id === 'impModal') closeImp(); };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeImp(); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('lblModal').classList.contains('on')) $('lblModal').classList.remove('on'); else closeImp(); });
   $('logoTbl').innerHTML = '<tr><th>方法</th><th>警示門檻</th><th>異常召回</th><th>A 類</th><th>B 類</th><th>誤判筆數</th><th>誤判率</th></tr>' +
     MD.logo.rows.map((r, n) => `<tr>${r.map((v, k) => `<td${k === 0 && n === 0 ? ' style="font-weight:600"' : ''}>${v}</td>`).join('')}</tr>`).join('');
   document.addEventListener('keydown', e => { if (!$('t3').classList.contains('on')) return;
@@ -889,6 +1248,11 @@ async function init() {
     drawTab(b.dataset.t);
   });
   window.addEventListener('resize', () => { const t = document.querySelector('.tab.on').id; drawTab(t); });
+  await libLoad();
+  $('lblClose').onclick = () => $('lblModal').classList.remove('on'); $('lblSave').onclick = saveLabel;
+  $('lblModal').onclick = e => { if (e.target.id === 'lblModal') $('lblModal').classList.remove('on'); };
+  $('libExp').onclick = exportLib; $('libImp').onchange = e => { if (e.target.files[0]) importLib(e.target.files[0]); e.target.value = ''; };
+  $('libFlt').onchange = renderLib;
   rebuildList(null); tables(); drawTab('t5');
   $('loading').style.display = 'none';
 }
