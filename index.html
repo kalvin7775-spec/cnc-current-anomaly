@@ -241,10 +241,14 @@ table.t th:last-child,table.t td:last-child{text-align:left}
     <div class="sub" id="libSum" style="line-height:1.8"></div>
   </div>
   <div class="card"><h2>異常類型</h2>
-    <p class="note">內建兩種工廠紀錄類型不能刪除；自訂類型可以改名、加說明或刪除。「比對池筆數」是匯入新資料時會拿來比對的已知異常筆數。</p>
+    <p class="note">內建類型和「② 異常紀錄清單」的分類相同（依電流波形自動分類：空切、高原段電流偏高／偏低…），不能刪除，但新匯入的波形也可以標註到這些類型。
+      自訂類型可以改名、加說明或刪除。「工廠紀錄」是內建 6 天資料中的異常紀錄，「你的標註」是你從匯入資料加進來的；兩者都會在匯入新資料時拿來比對。</p>
     <table class="t" id="libTypes"></table></div>
-  <div class="card"><h2>已標註的波形</h2>
-    <div class="ctl"><label>類型</label><select id="libFlt"></select></div>
+  <div class="card"><h2>異常波形資料庫</h2>
+    <p class="note">內建的 48 筆工廠異常紀錄＋你的標註，依類型分組。點工廠紀錄的縮圖可以到「③ 單筆波形播放」看大圖。</p>
+    <div class="ctl"><label>類型</label><select id="libFlt"></select>
+      <label>來源</label><select id="libSrc"><option value="">全部</option><option value="F">工廠異常紀錄</option><option value="U">你的標註</option></select>
+      <label>查找</label><input type="text" id="libQ" placeholder="日期、設備、PV、錯誤碼或備註，例如 11-01、AP102、錯誤碼 15" style="min-width:320px;border:1px solid var(--line);border-radius:6px;padding:5px 8px"></div>
     <div id="libGal"></div></div>
   <div class="card"><h2>標為誤記的工廠紀錄</h2>
     <p class="note">這些工廠異常紀錄已被你判斷為記錯，不再拿來比對；按「恢復」可以取消。</p>
@@ -902,11 +906,17 @@ function drawImport() {
 // ---------- 異常標註庫：挑選波形 → 記錄為異常類型 → 存在瀏覽器（IndexedDB），下次匯入時一起比對 ----------
 const LIB_DB = 'productA_anomaly_library';
 let LIB = {ver: 1, types: [], recs: {}, excl: {}, saved: 0}, LIB_STORE = '—';
+// 內建類型：和「② 異常紀錄清單」相同的波形分類（依電流波形判斷，不是依錯誤碼）
 const FACT_TYPES = [
-  {id: 'F-A', name: '工廠紀錄 A 類（錯誤碼 15、16）', color: '#d1495b', builtin: true, desc: '內建 6 天資料中，錯誤碼 15、16 的異常紀錄（多為空切）'},
-  {id: 'F-B', name: '工廠紀錄 B 類（錯誤碼 35.x、36、12.1）', color: '#e8a33d', builtin: true, desc: '內建 6 天資料中，錯誤碼 35.x、36、12.1 的異常紀錄（多為電流偏高）'}];
-const TYPE_COLORS = ['#7b4fc9', '#2a9d8f', '#c2185b', '#5d7f2b', '#1565c0', '#8d6e63', '#ef6c00', '#00838f'];
-const factType = i => /錯誤碼 1[56](\D|$)/.test(M.err[i]) ? 'F-A' : 'F-B';
+  {id: 'F0', name: '空切：沒偵測到切削', color: '#d1495b', builtin: true, desc: '從啟動到煞車，電流一直停在空轉平台，沒有切削的電流山'},
+  {id: 'F1', name: '高原段電流偏高', color: '#e8a33d', builtin: true, desc: '高原段平均電流比同刀具壽命的正常加工高 3 個標準差以上'},
+  {id: 'F2', name: '高原段電流偏低', color: '#1565c0', builtin: true, desc: '高原段平均電流比同刀具壽命的正常加工低 3 個標準差以上'},
+  {id: 'F3', name: '局部超出正常範圍', color: '#00838f', builtin: true, desc: '某一段有 20% 以上的點超出正常範圍，或該段長度異常'},
+  {id: 'F4', name: '電流看不出異常', color: '#78909c', builtin: true, desc: '工廠有異常紀錄，但電流波形和正常加工看不出差異'}];
+const TYPE_COLORS = ['#7b4fc9', '#2a9d8f', '#c2185b', '#5d7f2b', '#6d4c41', '#ef6c00', '#3949ab', '#ad1457'];
+const FT = {};
+const factType = i => FT[i] || (FT[i] = 'F' + anomalyType(i).k);
+const OLD_TYPE = {'F-A': 'F0', 'F-B': 'F1'};          // 舊版（依錯誤碼分 A/B）標註的對照
 const factKey = i => M.t[i] + '|' + M.cnc[M.c[i]];
 const recKey = o => `${o.date}|${o.cnc}|${o.pv}`;
 const allTypes = () => FACT_TYPES.concat(LIB.types);
@@ -936,6 +946,7 @@ async function libLoad() {
     catch (e2) { LIB_STORE = '無法儲存'; }
   }
   LIB.types ||= []; LIB.recs ||= {}; LIB.excl ||= {};
+  for (const r of Object.values(LIB.recs)) if (OLD_TYPE[r.type]) r.type = OLD_TYPE[r.type];
   POOL = null;
 }
 async function libSave() {
@@ -1034,7 +1045,7 @@ function drawOverlay(cv, sel, members) {     // 以爬升起點對齊後疊圖
 }
 function openLabel(ks) {
   LBL = ks; const objs = ks.map(k => IMP[k]), sel = objs.map(o => ({x: o.x, rise: shapeOf(o).rise}));
-  const P = anomPool(), cand = allTypes().map(t => {
+  const P = anomPool(), cand = allTypes().filter(t => !t.builtin || P.some(p => p.type === t.id)).map(t => {
     const mem = P.filter(p => p.type === t.id);
     let tot = 0, n = 0;
     for (const o of objs) { let b = Infinity; for (const p of mem) if (!(p.ts === o.ts && p.cnc === o.cnc)) b = Math.min(b, vdist(p.v, shapeOf(o).v)); if (b < Infinity) { tot += b; n++; } }
@@ -1151,18 +1162,32 @@ function bindImpLabel(o) {
   if ($('bRestore')) $('bRestore').onclick = async () => { delete LIB.excl[factKey(o.labI)]; IMP.forEach(q => delete q.sug); await libSave(); renderImport(); drawImport(); };
 }
 
-// ---- ⑤ 異常標註庫分頁 ----
+// ---- ⑤ 異常標註庫分頁：內建工廠異常紀錄＋你的標註，依類型分組，可篩選、搜尋 ----
+function libItems() {
+  const items = [];
+  for (let i = 0; i < N; i++) if (M.lab[i]) {
+    const k = factKey(i);
+    items.push({src: 'F', i, type: factType(i), ts: M.t[i], date: fmtT(M.t[i]), cnc: M.cnc[M.c[i]], pv: M.pv[i], sv: M.sv[i],
+      text: M.err[i], excl: !!LIB.excl[k], key: k});
+  }
+  for (const r of Object.values(LIB.recs))
+    items.push({src: 'U', rec: r, type: r.type, ts: r.ts, date: r.date, cnc: r.cnc, pv: r.pv, sv: r.sv,
+      text: [r.note, r.reason, r.factory].filter(Boolean).join('｜'), key: r.key});
+  return items;
+}
 function renderLib() {
-  const recs = Object.values(LIB.recs), P = anomPool();
-  const cnt = id => P.filter(p => p.type === id).length;
+  const items = libItems(), recs = Object.values(LIB.recs), P = anomPool();
+  const cnt = (id, src) => items.filter(o => o.type === id && o.src === src && !o.excl).length;
   const exN = Object.keys(LIB.excl).length;
-  $('libSum').innerHTML = `儲存位置：<b>${LIB_STORE}</b>（這台電腦、這個瀏覽器）｜自訂類型 <b>${LIB.types.length}</b> 種｜標註 <b>${recs.length}</b> 筆｜工廠紀錄標為誤記 <b>${exN}</b> 筆｜比對池共 <b>${P.length}</b> 筆已知異常` +
+  $('libSum').innerHTML = `儲存位置：<b>${LIB_STORE}</b>（這台電腦、這個瀏覽器）｜工廠異常紀錄 <b>${items.filter(o => o.src === 'F').length}</b> 筆（內建）｜你的標註 <b>${recs.length}</b> 筆｜自訂類型 <b>${LIB.types.length}</b> 種｜標為誤記 <b>${exN}</b> 筆｜比對池共 <b>${P.length}</b> 筆` +
     (LIB.saved ? `｜最後儲存 ${nowLocal(LIB.saved)}` : '');
-  $('libTypes').innerHTML = '<tr><th>類型</th><th>來源</th><th>比對池筆數</th><th>說明</th><th>操作</th></tr>' + allTypes().map(t => `<tr>
-    <td>${typePill(t.id)}</td><td>${t.builtin ? '內建工廠紀錄' : '自訂'}</td><td>${cnt(t.id)}</td><td style="text-align:left">${esc(t.desc || '')}</td>
-    <td>${t.builtin ? '—' : `<a href="#" data-ren="${t.id}">改名／說明</a>　<a href="#" data-del="${t.id}" style="color:#b3261e">刪除</a>`}</td></tr>`).join('');
+  const types = allTypes().filter(t => !t.builtin || cnt(t.id, 'F') + cnt(t.id, 'U') > 0);   // 內建類型沒有任何波形時不列出
+  $('libTypes').innerHTML = '<tr><th>類型</th><th>來源</th><th>工廠紀錄</th><th>你的標註</th><th>說明</th><th>操作</th></tr>' + types.map(t => `<tr>
+    <td>${typePill(t.id)}</td><td>${t.builtin ? '內建' : '自訂'}</td><td>${cnt(t.id, 'F')}</td><td>${cnt(t.id, 'U')}</td><td style="text-align:left">${esc(t.desc || '')}</td>
+    <td><a href="#" data-show="${t.id}">看波形</a>${t.builtin ? '' : `　<a href="#" data-ren="${t.id}">改名／說明</a>　<a href="#" data-del="${t.id}" style="color:#b3261e">刪除</a>`}</td></tr>`).join('');
   $('libTypes').onclick = async e => {
     const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+    if (a.dataset.show) { $('libFlt').value = a.dataset.show; renderLib(); $('libGal').scrollIntoView({behavior: 'smooth'}); return; }
     if (a.dataset.ren) { const t = LIB.types.find(t => t.id === a.dataset.ren); const nm = prompt('類型名稱', t.name); if (nm == null || !nm.trim()) return;
       const ds = prompt('說明（可留空）', t.desc || ''); t.name = nm.trim(); if (ds != null) t.desc = ds.trim(); }
     if (a.dataset.del) { const id = a.dataset.del, n = recs.filter(r => r.type === id).length;
@@ -1171,19 +1196,34 @@ function renderLib() {
     await libSave(); renderLib();
   };
   const f = $('libFlt'), cur = f.value;
-  f.innerHTML = '<option value="">全部類型</option>' + allTypes().filter(t => !t.builtin).concat(FACT_TYPES).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
-  f.value = cur;
-  const show = recs.filter(r => !f.value || r.type === f.value).sort((a, b) => a.ts - b.ts);
-  $('libGal').innerHTML = show.length ? '<div class="gal">' + show.map(r => `<div class="mini" data-key="${esc(r.key)}" style="cursor:default">
-      <div class="h"><b>${r.date.slice(0, 16)}</b><span>${r.cnc}｜PV ${r.pv}/${r.sv}</span></div>
-      <div class="tag">${typePill(r.type)}${r.factory ? '<span class="pill r">' + esc(r.factory) + '</span>' : ''}</div>
-      <div class="s">${esc(r.reason || '')}${r.note ? '｜' + esc(r.note) : ''}</div><canvas height="110"></canvas>
-      <div style="text-align:right"><a href="#" class="rm" style="font-size:12px;color:#b3261e">移除這筆</a></div></div>`).join('') + '</div>'
-    : '<div class="sub">標註庫目前沒有資料。到「① 匯入新資料判斷」匯入 TXT 後，勾選縮圖再按「標註為異常類型…」。</div>';
-  $('libGal').querySelectorAll('.mini').forEach(d => { const r = LIB.recs[d.dataset.key];
-    drawWaveBox(d.querySelector('canvas'), recX(r), r.B, r.pv, r.sv, 40, false);
-    d.querySelector('.rm').onclick = async e => { e.preventDefault(); if (!confirm(`從標註庫移除 ${r.date} ${r.cnc} PV ${r.pv}？`)) return;
-      delete LIB.recs[r.key]; IMP.forEach(o => delete o.sug); await libSave(); renderLib(); }; });
+  f.innerHTML = '<option value="">全部類型</option>' + types.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  f.value = types.some(t => t.id === cur) ? cur : '';
+  const src = $('libSrc').value, q = $('libQ').value.trim().toLowerCase();
+  const show = items.filter(o => (!f.value || o.type === f.value) && (!src || o.src === src) &&
+    (!q || `${o.date} ${o.cnc} PV ${o.pv} ${o.text} ${typeOf(o.type).name}`.toLowerCase().includes(q)));
+  let html = '';
+  for (const t of types) {
+    const g = show.filter(o => o.type === t.id).sort((a, b) => a.ts - b.ts); if (!g.length) continue;
+    html += `<div class="grp">${typePill(t.id)}<span>${g.length} 筆（工廠紀錄 ${g.filter(o => o.src === 'F').length}、你的標註 ${g.filter(o => o.src === 'U').length}）</span></div><div class="gal">` +
+      g.map(o => `<div class="mini" data-src="${o.src}" data-key="${esc(o.key)}" ${o.src === 'F' ? `data-i="${o.i}"` : 'style="cursor:default"'} ${o.excl ? 'style="opacity:.45"' : ''}>
+        <div class="h"><b>${o.date.slice(0, 16)}</b><span>${o.cnc}｜PV ${o.pv}/${o.sv}</span></div>
+        <div class="tag">${o.src === 'F' ? '<span class="pill r">工廠異常紀錄</span>' : '<span class="pill" style="background:#efe7fb;color:#7b4fc9">你的標註</span>'}${o.excl ? '<span class="pill" style="background:#eee;color:#666">已標為誤記</span>' : ''}</div>
+        <div class="s">${esc(o.text)}</div><canvas height="110"></canvas>
+        <div style="text-align:right;font-size:12px">${o.src === 'F'
+          ? (o.excl ? '<a href="#" class="act" data-act="restore">恢復</a>' : '<a href="#" class="act" data-act="excl" style="color:#b3261e">標為誤記</a>')
+          : '<a href="#" class="act" data-act="rm" style="color:#b3261e">移除這筆</a>'}</div></div>`).join('') + '</div>';
+  }
+  $('libGal').innerHTML = html || '<div class="sub">沒有符合條件的波形。</div>';
+  $('libGal').querySelectorAll('.mini').forEach(d => {
+    const isF = d.dataset.src === 'F';
+    if (isF) { drawMini(d.querySelector('canvas'), +d.dataset.i, 40); d.onclick = e => { if (!e.target.closest('a')) openRecord(+d.dataset.i); }; }
+    else { const r = LIB.recs[d.dataset.key]; drawWaveBox(d.querySelector('canvas'), recX(r), r.B, r.pv, r.sv, 40, false); }
+    d.querySelector('a.act').onclick = async e => { e.preventDefault(); e.stopPropagation(); const act = e.target.dataset.act, key = d.dataset.key;
+      if (act === 'rm') { const r = LIB.recs[key]; if (!confirm(`從標註庫移除 ${r.date} ${r.cnc} PV ${r.pv}？`)) return; delete LIB.recs[key]; }
+      if (act === 'excl') { if (!confirm('把這筆工廠異常紀錄標為誤記？之後不再拿來比對，可以再恢復。')) return; LIB.excl[key] = {at: new Date().toISOString(), err: M.err[+d.dataset.i]}; }
+      if (act === 'restore') delete LIB.excl[key];
+      IMP.forEach(o => delete o.sug); await libSave(); renderLib(); if (IMP.length) renderImport(); };
+  });
   const ex = Object.entries(LIB.excl);
   $('libExcl').innerHTML = ex.length ? '<table class="t"><tr><th>工廠紀錄</th><th>錯誤碼</th><th>標為誤記的時間</th><th>操作</th></tr>' + ex.map(([k, v]) => { const [ts, cnc] = k.split('|');
       return `<tr><td>${fmtT(+ts)} ${cnc}</td><td>${esc(v.err || '')}</td><td>${v.at ? nowLocal(Date.parse(v.at)) : ''}</td><td><a href="#" data-k="${esc(k)}">恢復</a></td></tr>`; }).join('') + '</table>'
@@ -1200,6 +1240,7 @@ async function importLib(file) {
   let j; try { j = JSON.parse(await file.text()); } catch (e) { return alert('無法讀取：不是有效的 JSON 檔。'); }
   if (!j || !Array.isArray(j.recs)) return alert('這個檔案不是異常標註庫的匯出檔。');
   const inc = libFromJSON(j); let nt = 0, nr = 0;
+  for (const r of Object.values(inc.recs)) if (OLD_TYPE[r.type]) r.type = OLD_TYPE[r.type];
   for (const t of inc.types) if (!LIB.types.some(x => x.id === t.id)) { LIB.types.push(t); nt++; }
   for (const k in inc.recs) { if (!LIB.recs[k]) nr++; LIB.recs[k] = inc.recs[k]; }
   Object.assign(LIB.excl, inc.excl);
@@ -1252,7 +1293,7 @@ async function init() {
   $('lblClose').onclick = () => $('lblModal').classList.remove('on'); $('lblSave').onclick = saveLabel;
   $('lblModal').onclick = e => { if (e.target.id === 'lblModal') $('lblModal').classList.remove('on'); };
   $('libExp').onclick = exportLib; $('libImp').onchange = e => { if (e.target.files[0]) importLib(e.target.files[0]); e.target.value = ''; };
-  $('libFlt').onchange = renderLib;
+  $('libFlt').onchange = renderLib; $('libSrc').onchange = renderLib; $('libQ').oninput = renderLib;
   rebuildList(null); tables(); drawTab('t5');
   $('loading').style.display = 'none';
 }
